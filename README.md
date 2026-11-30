@@ -1,50 +1,71 @@
-# 🐾 PawPal+ (Module 2 Project)
+# 🐾 PawPal+ with a Care Guidelines Advisor
 
-**PawPal+** is a Streamlit app that helps a busy pet owner stay consistent with pet care. You enter your pets and their care tasks (walks, feeding, meds, enrichment, grooming), say how much time you have today, and PawPal+ builds a daily plan, explaining why each task was picked and when it happens.
+**PawPal+** builds a daily pet-care plan from your pets, their tasks and the time you have. This version adds a **Care Guidelines Advisor**: after the plan is built, it **retrieves pet-care guidelines** (based on ASPCA care pages) from a local knowledge base, **checks the plan against them**, and tells you what is missing, for example *"Rex's walk was skipped because there was not enough time today"*. Every finding has a **confidence score** and **cites its source file**, and the explanation is written (by Gemini, or by a fallback template) **only from the retrieved guideline text**.
 
-## ✨ Features
+Why it matters: a scheduler that only fits tasks into a time budget will quietly drop the dog's walk or the cat's pill on a busy day. The advisor catches that, explains why it matters with a cited source, and leaves the decision to the owner.
 
-- **Owner and pet profiles:** one owner, any number of pets, each with its own list of care tasks.
-- **Priority-based planning:** tasks are chosen high priority first, then by the task types you care most about, then shortest first, until your available minutes run out. Tasks that don't fit are listed as skipped.
-- **Preferred times:** a task can ask for a set time (like meds at 09:00). Tasks without one fill the gaps between timed tasks.
-- **Sorting by time:** task lists are shown in time-of-day order, with "any time" tasks last.
-- **Filtering:** view tasks for one pet or all pets, and only to-do, only done, or everything.
-- **Conflict warnings:** if two tasks ask for the same time, PawPal+ shows a warning instead of failing, and the plan moves one of them to the next free slot.
-- **Daily and weekly recurrence:** marking a daily task done creates tomorrow's copy; a weekly task comes back 7 days later. One-time tasks don't repeat.
-- **Explained plans:** every scheduled task has a short reason, like "high priority, at your preferred time 09:00" or "wanted 09:00, moved to the earliest free slot".
+## 📦 Base project
+
+This project extends **PawPal+** (`ai110-module2show-pawpal-starter`, Module 2). The original PawPal+ was a Streamlit app and CLI that let a pet owner enter pets and care tasks, then built a daily plan by priority, owner preferences and available minutes. It supported preferred times, conflict warnings, filtering, daily/weekly recurring tasks, and a short reason for each scheduled task, but it never checked whether the resulting plan was actually good for the pets. The original features are documented in the [appendix](#-appendix-original-pawpal-features-module-2).
+
+## 🤖 What's new: the AI feature (RAG + reliability layer)
+
+| Part | File | What it does |
+|---|---|---|
+| Knowledge base | [`knowledge/*.md`](knowledge/) | Guideline sections with machine-readable fields (`species`, `category`, `required`, `severity`, optional `min_minutes_per_day`) and plain-text guidance paraphrased from ASPCA pages. |
+| Retriever | [`retriever.py`](retriever.py) | Loads and parses the guidelines, then scores them against a query like `"dog walk"` with keyword matching weighted by word rarity (IDF). Returns a strength from 0 to 1. Adapted from my Module 3 DocuBot retriever. |
+| Advisor | [`advisor.py`](advisor.py) | For each pet, retrieves the rules for its species and task categories and reports gaps: **missing**, **skipped for lack of time**, or **under the minimum**. Read-only: it never changes the plan. |
+| Explainer | [`explain.py`](explain.py) | Gemini writes the explanation from the retrieved guideline text only, citing source files. Falls back to a deterministic template with no key, on any error, or when the answer cites no source. |
+| Evaluation | [`eval_advisor.py`](eval_advisor.py) | Runs 5 fixed scenarios and checks accuracy, the read-only guardrail, citations and run-to-run consistency. |
+
+Retrieval changes the system's behavior: without the knowledge base, the advisor has nothing to check against and reports "plan not checked"; with it, the guidelines decide which findings appear, how confident they are, and what the explanation says.
 
 ## 🏗️ Architecture
 
-The logic lives in [`pawpal_system.py`](pawpal_system.py) as four classes: `Owner` has `Pet`s, each `Pet` has `Task`s, and the `Scheduler` reads everything through the `Owner` to sort, filter and plan. The Streamlit UI is in [`app.py`](app.py) and a terminal demo is in [`main.py`](main.py).
+Source: [`diagrams/architecture.mmd`](diagrams/architecture.mmd) (paste into the [Mermaid Live Editor](https://mermaid.live/) to view). Class diagram of the original scheduler: [`diagrams/uml_final.mmd`](diagrams/uml_final.mmd).
 
-- Final class diagram: [`diagrams/uml_final.mmd`](diagrams/uml_final.mmd)
-- Phase 1 draft, for comparison: [`diagrams/uml.mmd`](diagrams/uml.mmd)
+**Data flow:** the owner's pets and tasks go to the `Scheduler`, which produces a plan and a list of skipped tasks. The `PlanAdvisor` sends a `"<species> <category>"` query to the `Retriever` for each pet and category, gets back matching guidelines with a strength score, and compares each rule with the plan. Each gap becomes a finding with a confidence score and source. The findings go to the explainer, which uses Gemini when a key is set and the answer passes the citation check, and the template otherwise. The owner sees the plan, the findings and the explanation, and decides whether to edit tasks and re-run.
 
-Paste either file into the [Mermaid Live Editor](https://mermaid.live/) to see the diagram.
+**Where humans and testing come in:** the owner is the final reviewer (the advisor only suggests). `pytest` checks the scheduler, retriever, advisor and explainer (with Gemini mocked); `eval_advisor.py` measures the advisor on fixed scenarios. Every retrieval query, finding, explanation path and caught error is logged to `pawpal.log`.
 
-## Getting started
+## 🚀 Setup
 
-### Setup
+Requires Python 3.10+.
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+git clone <this repo>
+cd applied-ai-system-project
+python -m venv venv
+venv\Scripts\activate        # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Run the app
+**Optional, for Gemini explanations:** create a `.env` file in the project folder:
 
-```bash
-streamlit run app.py
+```
+GEMINI_API_KEY=your_key_here
+GEMINI_MODEL=gemini-3.5-flash-lite   # optional, this is the default
 ```
 
-### Run the terminal demo
+Without a key, everything still works and the explanation uses the template.
+
+## ▶️ Running it
 
 ```bash
-python main.py
+python main.py                            # original PawPal+ demo + advisor review
+python main.py --scenario busy_morning    # one example household
+python main.py --all                      # all 5 example households
+python main.py --no-gemini                # force the template explanation
+python eval_advisor.py                    # evaluation table -> evidence/eval_results.md
+python -m pytest                          # 44 automated tests
+streamlit run app.py                      # original Streamlit UI (scheduler only, see Limitations)
 ```
 
-## 🩺 Care Guidelines Advisor: Sample Interactions
+Scenarios (in [`scenarios.py`](scenarios.py)): `jordan_demo`, `busy_morning`, `all_good`, `unknown_species`, `dog_without_walk`.
+
+## 🩺 Sample Interactions
+
+All outputs below are copied from real runs.
 
 ### Example 1: a busy morning (walk and meds skipped for time)
 
@@ -67,92 +88,134 @@ Advisor review (care guidelines)
 
 The dog-specific guideline scores 1.00. The meds guideline scores 0.41 because it is a general `species: any` rule and its file has no source.
 
-## 🖥️ Sample Output
-
-Output from running `python main.py` (one owner with 90 minutes, two pets, six tasks):
+### Example 2: a dog with no walk task at all (Gemini explanation)
 
 ```
-All tasks, sorted by preferred time
-------------------------------------------------------------
-     08:00  Morning walk         Mochi  [to do]
-     09:00  Breakfast            Mochi  [to do]
-     09:00  Give meds            Luna   [to do]
-     17:30  Play with wand toy   Luna   [to do]
-  any time  Brush coat           Mochi  [to do]
-  any time  Long hike            Mochi  [to do]
+$ python main.py --scenario dog_without_walk
 
-Only Luna's tasks, sorted by time
-------------------------------------------------------------
-     09:00  Give meds            Luna   [to do]
-     17:30  Play with wand toy   Luna   [to do]
+Daily plan for Casey (15 of 60 min used):
+  08:00 - Dinner for Pip (10 min) - high priority
+  08:10 - Brush teeth for Pip (5 min) - medium priority
 
-Conflict check
+Advisor review (care guidelines)
 ------------------------------------------------------------
-  WARNING: Conflict at 09:00: Breakfast (Mochi) and Give meds (Luna) are set for the same time.
+  WARNING  No walk task is planned for Pip today.
+           confidence 1.00 (high) [source: dog_care.md]
 
-============================================================
-                      Today's Schedule
-============================================================
-Daily plan for Jordan (80 of 90 min used):
-  08:00 - Morning walk for Mochi (30 min) - high priority, you prioritize walk, at your preferred time 08:00
-  08:30 - Brush coat for Mochi (15 min) - low priority
-  09:00 - Give meds for Luna (5 min) - high priority, at your preferred time 09:00
-  09:05 - Breakfast for Mochi (10 min) - high priority, wanted 09:00, moved to the earliest free slot
-  17:30 - Play with wand toy for Luna (20 min) - medium priority, at your preferred time 17:30
-Skipped (not enough time): Long hike (Mochi)
-============================================================
-
-Recurring tasks: marking Morning walk and Brush coat done
+Advisor explanation (gemini)
 ------------------------------------------------------------
-  Morning walk (daily) done -> next one due 2026-11-02
-  Brush coat (weekly) done -> next one due 2026-11-08
+Here is a review of today's pet-care plan:
 
-Mochi's unfinished tasks after that
-------------------------------------------------------------
-  Breakfast            due 2026-11-01
-  Long hike            due 2026-11-01
-  Morning walk         due 2026-11-02
-  Brush coat           due 2026-11-08
+* Pip has no walk task in today's plan [dog_care.md].
+* Dogs need exercise to burn calories, keep their minds busy, and stay healthy [dog_care.md].
+* How much exercise depends on breed, sex, age, and health [dog_care.md].
+* Regular exercise helps prevent boredom, which can lead to destructive behavior [dog_care.md].
+* These are suggestions for you to decide upon [dog_care.md].
 ```
 
-## 🧪 Testing PawPal+
+The owner never added a walk, so nothing was "skipped", but the `required: always` rule in `dog_care.md` still catches it. Gemini only restates the retrieved guideline and cites it.
 
-Run the full test suite from the project folder:
-
-```bash
-python -m pytest
-```
-
-The 18 tests in `tests/test_pawpal.py` cover:
-
-- **Basics:** marking a task complete, adding a task to a pet (and recording which pet it belongs to), rejecting an invalid priority.
-- **Sorting:** `sort_by_time()` returns tasks in chronological order with untimed tasks last; `sort_tasks()` puts high priority first.
-- **Filtering:** `filter_tasks()` by pet name, by done/not done, and both together.
-- **Recurring tasks:** completing a daily task creates a new one due the next day, a weekly one a week later, and a one-time task does not repeat. Tomorrow's task doesn't appear in today's plan.
-- **Conflict detection:** two tasks at the same time produce a warning, different times produce none, and the generated plan never places two tasks at the same time.
-- **Edge cases:** the plan stays within the owner's available minutes, completed tasks are left out, and an owner whose pets have no tasks gets an empty plan with a clear message.
-
-Tests use a fixed date instead of today's date, so they give the same result whenever they run.
-
-Sample test output:
+### Example 3: an unknown species (guardrail)
 
 ```
-============================= test session starts =============================
-platform win32 -- Python 3.13.15, pytest-9.2.0, pluggy-1.7.0
-rootdir: C:\Users\Scarlett\codepath-ai\ai110-module2show-pawpal-starter
-configfile: pytest.ini
-testpaths: tests
-plugins: anyio-4.16.0
-collected 18 items
+$ python main.py --scenario unknown_species
 
-tests\test_pawpal.py ..................                                  [100%]
+Daily plan for Riley (35 of 60 min used):
+  08:00 - Fresh hay for Clover (5 min) - high priority
+  08:05 - Run time for Clover (30 min) - medium priority
 
-============================= 18 passed in 0.07s ==============================
+Advisor review (care guidelines)
+------------------------------------------------------------
+  INFO     No care guidelines found for Clover (rabbit); this plan was not checked.
+
+Advisor explanation (template)
+------------------------------------------------------------
+- No care guidelines found for Clover (rabbit); this plan was not checked.
+These are suggestions; you decide whether to change the plan.
 ```
 
-**Confidence level: ★★★★☆ (4/5).** Every core behavior (sorting, filtering, recurrence, conflicts, the time budget) has a passing test, including the main edge cases. It isn't 5 stars because conflict detection only catches exact time matches, the Streamlit UI isn't tested automatically, and some cases are still untested, such as a plan that runs past midnight or invalid time text like `"9am"`.
+There are no rabbit guidelines, so the advisor says so instead of applying dog or cat rules to a rabbit. Gemini is not called because there is nothing to explain.
 
-## 📐 Smarter Scheduling
+## 🛡️ Reliability and guardrails
+
+| Guardrail | Input | Behavior | Result |
+|---|---|---|---|
+| Species filter + "not checked" | Rabbit (no rabbit guidelines) | Info finding, confidence 0.0, no dog/cat rules applied | ✅ Example 3 |
+| Confidence scoring | Meds rule is `species: any` and unsourced | Scored 0.41 (moderate) vs 1.00 for a dog-specific rule; low scores are worded "Possibly worth checking" | ✅ Example 1 |
+| Source citation | Every warning | Shows the knowledge file; unsourced files are labeled `(unsourced)` | ✅ all scenarios |
+| Read-only advisor | Any plan | Plan and every task identical before and after review | ✅ test + eval |
+| Gemini fallback | No key, timeout, API error | Template explanation, reason logged | ✅ tests (mocked) |
+| Gemini output check | Answer that cites no guideline file | Rejected, template used instead | ✅ test (mocked) |
+| Privacy | Gemini prompt | Pets sent as `PET1`, `PET2`; no owner name, pet names or task titles | ✅ test checks "Rex" is not in the prompt |
+| Bad knowledge files | Section without `species`, bad `min_minutes_per_day`, missing `Source:`, missing folder | Logged and skipped (or labeled), never a crash | ✅ retriever tests |
+
+## 🧪 Testing summary
+
+**Automated tests: 44 of 44 pass** (`python -m pytest`): 18 original scheduler tests, 10 retriever, 10 advisor, 6 explainer (Gemini mocked, no network). Retriever and advisor tests use a small fixture knowledge base in `tests/fixtures/`, so editing the real guidelines doesn't break them.
+
+```
+tests\test_advisor.py ..........                                         [ 22%]
+tests\test_explain.py ......                                             [ 36%]
+tests\test_pawpal.py ..................                                  [ 77%]
+tests\test_retriever.py ..........                                       [100%]
+
+============================= 44 passed in 0.17s ==============================
+```
+
+**Evaluation: 5 of 5 scenarios pass** (`python eval_advisor.py`, full table in [`evidence/eval_results.md`](evidence/eval_results.md)). 5 warnings produced, average confidence 0.88 (min 0.41, max 1.00). Two full runs give identical results.
+
+| Scenario | Expected findings | Got | Accurate | Plan unchanged | Warnings cited |
+|---|---|---|---|---|---|
+| jordan_demo | Luna/feeding/missing, Luna/litter/missing | same | pass | pass | pass |
+| busy_morning | Kiki/meds/skipped, Rex/walk/skipped | same | pass | pass | pass |
+| all_good | (none) | (none) | pass | pass | pass |
+| unknown_species | Clover/-/no_guidelines | same | pass | pass | pass |
+| dog_without_walk | Pip/walk/missing | same | pass | pass | pass |
+
+**What worked:** the rule checks and confidence scores are deterministic and matched every expected finding. The tests caught a real bug: a rabbit with no meds was reported as "checked" because the general meds rule matched the search; now a pet only counts as checked when a guideline actually applies to it.
+
+**What didn't work as well:**
+- Gemini's wording is less reliable than the rule checks. In real runs it hedged high-confidence findings ("may be worth checking"), left out that a walk was *skipped for time*, and split one guideline into several repeated bullets. That's why the CLI prints the advisor's own findings first and Gemini's text only as the explanation.
+- The ASPCA pages don't give daily minute numbers, so the real knowledge base has no `min_minutes_per_day` rules. The "under the minimum" check works (tested with fixtures) but never fires on real data.
+- 5 scenarios is a small evaluation set, and I wrote both the scenarios and the expected answers.
+
+## 🧭 Design decisions and trade-offs
+
+- **Keyword + IDF retrieval instead of embeddings:** no extra dependencies or API calls, so anyone can run it, and every score can be explained. Trade-off: it only matches shared words; "exercise" would not match a task category called "run".
+- **Rules in the knowledge files, not in code:** adding a guideline (or a new species) means editing a markdown file, not Python. Trade-off: the file format has to be followed, so the loader validates it and skips bad sections.
+- **Deterministic checks, LLM only for wording:** whether a finding exists is decided by code that can be tested; Gemini only explains findings. This keeps the results reproducible and the evaluation API-free, at the cost of less flexible reasoning.
+- **Advisor is read-only:** it suggests, the owner decides. Automatically rescheduling a pill based on a keyword match would be risky.
+- **Template fallback:** the app must work without a key, offline, or when Gemini is down.
+- **Cut for time:** showing the advisor in the Streamlit UI. The advisor runs in the CLI only.
+
+## 💭 Reflection
+
+> _TODO (Scarlett): 3–5 sentences on what this project taught you about AI and problem-solving. The graded responsible-AI reflection (AI collaboration, one suggestion accepted and one rejected, limitations) is in [`model_card.md`](model_card.md)._
+
+## ⚠️ Limitations
+
+- Only dogs and cats have guidelines; other species are reported as "not checked".
+- The advisor checks presence and time, not quality (it can't tell whether a meal was the right food).
+- `medication.md` has no source URL; its findings are labeled unsourced and scored lower.
+- The Streamlit UI shows the original scheduler only; the advisor runs in the CLI.
+- This is not veterinary advice. Guidelines are general; a vet's instructions always win.
+
+---
+
+## 📎 Appendix: original PawPal+ features (Module 2)
+
+### ✨ Features
+
+- **Owner and pet profiles:** one owner, any number of pets, each with its own list of care tasks.
+- **Priority-based planning:** tasks are chosen high priority first, then by the task types you care most about, then shortest first, until your available minutes run out. Tasks that don't fit are listed as skipped.
+- **Preferred times:** a task can ask for a set time (like meds at 09:00). Tasks without one fill the gaps between timed tasks.
+- **Sorting by time:** task lists are shown in time-of-day order, with "any time" tasks last.
+- **Filtering:** view tasks for one pet or all pets, and only to-do, only done, or everything.
+- **Conflict warnings:** if two tasks ask for the same time, PawPal+ shows a warning instead of failing, and the plan moves one of them to the next free slot.
+- **Daily and weekly recurrence:** marking a daily task done creates tomorrow's copy; a weekly task comes back 7 days later. One-time tasks don't repeat.
+- **Explained plans:** every scheduled task has a short reason, like "high priority, at your preferred time 09:00" or "wanted 09:00, moved to the earliest free slot".
+
+### 📐 Smarter Scheduling
 
 | Feature                 | Method(s)                                                  | Notes                                                                                                                                                                                            |
 | ----------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -163,9 +226,9 @@ tests\test_pawpal.py ..................                                  [100%]
 | Conflict detection      | `Scheduler.detect_conflicts()`                             | Returns a warning message (it never crashes) for each time that two or more tasks ask for. Only exact time matches are flagged; `generate_plan()` moves overlapping tasks to the next free slot. |
 | Recurring tasks         | `Task.next_occurrence()`, `Scheduler.mark_task_complete()` | Marking a `daily` or `weekly` task done adds a fresh copy due 1 day or 7 days later, using `timedelta`. `once` tasks don't repeat.                                                               |
 
-## 📸 Demo Walkthrough
+### 📸 Demo Walkthrough
 
-### What you can do in the app
+#### What you can do in the app
 
 The page has four sections, top to bottom:
 
@@ -177,7 +240,7 @@ The page has four sections, top to bottom:
   - **"Mark a task done"** completes a task; for a repeating task, a green message says when the next one is due.
 - **Today's Schedule:** pick when your day starts and click **Generate schedule**. You get a green summary ("Scheduled 3 task(s) using 45 of 120 minutes"), the plan as a table with a "why" column, a warning listing any tasks that didn't fit, and a text explanation you can expand.
 
-### Example workflow
+#### Example workflow
 
 1. Start the app with `streamlit run app.py`. Set **Minutes available** to 120 and pick **walk** as a task type you care about.
 2. Add two pets: **Mochi** (dog) and **Luna** (cat).
@@ -191,7 +254,7 @@ The page has four sections, top to bottom:
 6. Mark **Morning walk** done. The message says the next one is due tomorrow, and with the filter on **All**, the table shows today's walk as done and a new walk due tomorrow.
 7. Click **Generate schedule**. The plan has Give meds at 09:00 and Breakfast at 09:05 ("wanted 09:00, moved to the earliest free slot"). The walk isn't there because it's done, and a warning says the 200-minute hike doesn't fit in the remaining time.
 
-### Scheduler behaviors shown
+#### Scheduler behaviors shown
 
 | Behavior                                     | Where you see it                                                         |
 | -------------------------------------------- | ------------------------------------------------------------------------ |
@@ -200,30 +263,3 @@ The page has four sections, top to bottom:
 | Conflict warnings (`detect_conflicts`)       | Yellow warning in the Tasks section; the moved task's "why" says so      |
 | Recurrence (`mark_task_complete`)            | Marking a daily task done adds a copy due tomorrow                       |
 | Time budget and priorities (`generate_plan`) | Low-priority tasks that don't fit are listed as "Not enough time today"  |
-
-### Sample CLI output
-
-The terminal demo (`python main.py`) runs the same features without the UI. This is the part that shows the conflict warning and the schedule; the full output is in the Sample Output section above.
-
-```
-Conflict check
-------------------------------------------------------------
-  WARNING: Conflict at 09:00: Breakfast (Mochi) and Give meds (Luna) are set for the same time.
-
-============================================================
-                      Today's Schedule
-============================================================
-Daily plan for Jordan (80 of 90 min used):
-  08:00 - Morning walk for Mochi (30 min) - high priority, you prioritize walk, at your preferred time 08:00
-  08:30 - Brush coat for Mochi (15 min) - low priority
-  09:00 - Give meds for Luna (5 min) - high priority, at your preferred time 09:00
-  09:05 - Breakfast for Mochi (10 min) - high priority, wanted 09:00, moved to the earliest free slot
-  17:30 - Play with wand toy for Luna (20 min) - medium priority, at your preferred time 17:30
-Skipped (not enough time): Long hike (Mochi)
-============================================================
-
-Recurring tasks: marking Morning walk and Brush coat done
-------------------------------------------------------------
-  Morning walk (daily) done -> next one due 2026-11-02
-  Brush coat (weekly) done -> next one due 2026-11-08
-```
