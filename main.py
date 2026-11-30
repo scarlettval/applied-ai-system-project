@@ -1,6 +1,32 @@
-"""Demo script: build an owner with two pets and print today's schedule."""
+"""PawPal+ CLI demo: build a household, print today's schedule, then the Care Guidelines Advisor review.
 
-from pawpal_system import Owner, Pet, Scheduler, Task
+Usage:
+    python main.py                           # original demo + advisor review
+    python main.py --scenario busy_morning   # one of the scenarios in scenarios.py
+    python main.py --all                     # advisor review for every scenario
+    python main.py --no-gemini               # force the template explanation
+"""
+
+import argparse
+import logging
+
+from advisor import PlanAdvisor
+from explain import explain
+from pawpal_system import Scheduler, Task
+from retriever import Retriever
+from scenarios import SCENARIOS
+
+LOG_FILE = "pawpal.log"
+
+
+def setup_logging() -> None:
+    """Everything (INFO and up) goes to pawpal.log; only warnings and errors are shown in the console."""
+    file_handler = logging.FileHandler(LOG_FILE, encoding="utf8")
+    file_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    console = logging.StreamHandler()
+    console.setLevel(logging.WARNING)
+    console.setFormatter(logging.Formatter("  [log %(levelname)s] %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[file_handler, console])
 
 
 def print_header(title: str) -> None:
@@ -18,22 +44,40 @@ def print_tasks(tasks: list[Task]) -> None:
         print(f"  {time:>8}  {task.title:<20} {task.pet_name:<6} [{status}]")
 
 
-def main() -> None:
-    owner = Owner("Jordan", available_minutes=90, preferences=["walk"])
+def print_schedule(scheduler: Scheduler) -> list[Task]:
+    """Generate and print today's plan; return it."""
+    print()
+    print("=" * 60)
+    print("Today's Schedule".center(60))
+    print("=" * 60)
+    plan = scheduler.generate_plan()
+    print(scheduler.explain_plan(plan))
+    print("=" * 60)
+    return plan
 
-    mochi = Pet("Mochi", "dog", age=3)
-    luna = Pet("Luna", "cat", age=5)
-    owner.add_pet(mochi)
-    owner.add_pet(luna)
 
-    # Added out of time order on purpose, to show sort_by_time() working.
-    luna.add_task(Task("Play with wand toy", 20, "medium", "enrichment", preferred_time="17:30"))
-    mochi.add_task(Task("Brush coat", 15, "low", "grooming", frequency="weekly"))
-    luna.add_task(Task("Give meds", 5, "high", "meds", preferred_time="09:00"))
-    mochi.add_task(Task("Breakfast", 10, "high", "feeding", preferred_time="09:00"))  # same time as meds
-    mochi.add_task(Task("Morning walk", 30, "high", "walk", preferred_time="08:00"))
-    mochi.add_task(Task("Long hike", 60, "low", "walk", frequency="once"))
+def print_advisor_review(scheduler: Scheduler, plan: list[Task], advisor: PlanAdvisor, use_gemini: bool) -> None:
+    """Retrieve guidelines, check the plan against them, and print findings plus the explanation."""
+    print_header("Advisor review (care guidelines)")
+    findings = advisor.review(scheduler, plan)
+    if not findings:
+        print("  No issues: the plan meets every guideline found for these pets.")
+    for f in findings:
+        if f.level == "info":
+            print(f"  INFO     {f.message}")
+        else:
+            print(f"  WARNING  {f.message}")
+            print(f"           confidence {f.confidence:.2f} ({f.confidence_label}) [source: {f.citation()}]")
 
+    text, path = explain(findings, use_gemini=use_gemini)
+    print_header(f"Advisor explanation ({path})")
+    print(text)
+
+
+def original_demo(advisor: PlanAdvisor, use_gemini: bool) -> None:
+    """The Module 2 demo (sorting, filtering, conflicts, recurrence) with the advisor added after the schedule."""
+    owner = SCENARIOS["jordan_demo"][0]()
+    mochi = owner.get_pet("Mochi")
     scheduler = Scheduler(owner, day_start="08:00")
 
     print_header("All tasks, sorted by preferred time")
@@ -49,13 +93,8 @@ def main() -> None:
     if not warnings:
         print("  No conflicts.")
 
-    print()
-    print("=" * 60)
-    print("Today's Schedule".center(60))
-    print("=" * 60)
-    plan = scheduler.generate_plan()
-    print(scheduler.explain_plan(plan))
-    print("=" * 60)
+    plan = print_schedule(scheduler)
+    print_advisor_review(scheduler, plan, advisor, use_gemini)
 
     print_header("Recurring tasks: marking Morning walk and Brush coat done")
     walk = next(t for t in mochi.tasks if t.title == "Morning walk")
@@ -67,6 +106,35 @@ def main() -> None:
     print_header("Mochi's unfinished tasks after that")
     for task in scheduler.filter_tasks(pet_name="Mochi", completed=False):
         print(f"  {task.title:<20} due {task.due_date}")
+
+
+def run_scenario(name: str, advisor: PlanAdvisor, use_gemini: bool) -> None:
+    """Print the schedule and advisor review for one scenario."""
+    build, description, _ = SCENARIOS[name]
+    print(f"\n### Scenario: {name} - {description}")
+    scheduler = Scheduler(build(), day_start="08:00")
+    plan = print_schedule(scheduler)
+    print_advisor_review(scheduler, plan, advisor, use_gemini)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="PawPal+ with the Care Guidelines Advisor")
+    parser.add_argument("--scenario", choices=sorted(SCENARIOS), help="run one example household")
+    parser.add_argument("--all", action="store_true", help="run every example household")
+    parser.add_argument("--no-gemini", action="store_true", help="use the template explanation only")
+    args = parser.parse_args()
+
+    setup_logging()
+    advisor = PlanAdvisor(Retriever("knowledge"))
+    use_gemini = not args.no_gemini
+
+    if args.all:
+        for name in SCENARIOS:
+            run_scenario(name, advisor, use_gemini)
+    elif args.scenario:
+        run_scenario(args.scenario, advisor, use_gemini)
+    else:
+        original_demo(advisor, use_gemini)
 
 
 if __name__ == "__main__":
