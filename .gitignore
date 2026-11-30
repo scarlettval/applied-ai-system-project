@@ -3,3 +3,10 @@ __pycache__/
 .venv_new/
 .pytest_cache/
 .DS_Store
+venv/
+.env
+pawpal.log
+docubot.py
+llm_client.py
+diagrams/architecture-proposed-by-ai-helping-me-earlier.mmd
+SPEC.md
