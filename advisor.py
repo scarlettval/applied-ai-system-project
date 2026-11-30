@@ -46,6 +46,7 @@ class Finding:
     species: str
     category: str | None
     level: str                       # "warning" or "info"
+    kind: str                        # "skipped", "missing", "under_minimum" or "no_guidelines"
     message: str
     guideline_text: str = ""
     source: str = ""                 # knowledge file name
@@ -111,7 +112,7 @@ class PlanAdvisor:
         if not checked_any:
             logger.warning("No guidelines found for %s (%s); plan not checked", pet.name, species)
             findings.append(Finding(
-                pet=pet.name, species=species, category=None, level="info",
+                pet=pet.name, species=species, category=None, level="info", kind="no_guidelines",
                 message=f"No care guidelines found for {pet.name} ({species}); this plan was not checked.",
             ))
         return findings
@@ -134,11 +135,14 @@ class PlanAdvisor:
             return None  # e.g. meds: only checked for pets that actually have meds
 
         if not planned and skipped:
+            kind = "skipped"
             titles = ", ".join(t.title for t in skipped)
             message = f"{pet.name}'s {category} task ({titles}) was skipped because there was not enough time today."
         elif not planned:
+            kind = "missing"
             message = f"No {category} task is planned for {pet.name} today."
         elif min_minutes and planned_minutes < min_minutes:
+            kind = "under_minimum"
             message = (f"{pet.name} has {planned_minutes} min of {category} planned; "
                        f"the guideline suggests at least {min_minutes} min.")
         else:
@@ -151,7 +155,7 @@ class PlanAdvisor:
             message = f"Possibly worth checking: {message[0].lower()}{message[1:]}"
 
         return Finding(
-            pet=pet.name, species=species, category=category, level="warning", message=message,
+            pet=pet.name, species=species, category=category, level="warning", kind=kind, message=message,
             guideline_text=chunk.text, source=chunk.source, source_url=chunk.source_url,
             confidence=confidence, confidence_label=label,
             rule={"min_minutes_per_day": min_minutes, "planned_minutes": planned_minutes,
