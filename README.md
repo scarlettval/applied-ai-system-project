@@ -194,8 +194,14 @@ tests\test_retriever.py ..........                                       [100%]
 
 ## ⚠️ Limitations
 
-- Only dogs and cats have guidelines; other species are reported as "not checked".
+- Only dogs and cats have guidelines; other species are reported as "not checked". A pet of an unknown species that has a meds task is only checked for meds (by the general `species: any` rule); everything else about it goes unchecked.
 - The advisor checks presence and time, not quality (it can't tell whether a meal was the right food).
+- Categories must match exactly. A dog task with category `exercise` instead of `walk` is not counted as a walk, so the advisor would wrongly report "no walk planned".
+- The real knowledge base has no minute numbers (the ASPCA pages don't give any), so the "under the minimum" check never fires on real data; a 5-minute walk counts as a walk.
+- Pet age is ignored, even though the guidelines differ for puppies (more meals a day).
+- The confidence score measures how well the guideline's words match the query, not how correct the advice is. A rule can score 1.00 just because the words line up.
+- The Gemini output check only confirms that a source file is cited. It does not verify that every sentence is faithful to the guideline, and in real runs Gemini hedged, dropped details, or repeated itself.
+- The evaluation is small (5 scenarios), and the same person wrote the scenarios and the expected answers.
 - `medication.md` has no source URL; its findings are labeled unsourced and scored lower.
 - The Streamlit UI shows the original scheduler only; the advisor runs in the CLI.
 - This is not veterinary advice. Guidelines are general; a vet's instructions always win.
