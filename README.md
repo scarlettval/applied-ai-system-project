@@ -58,7 +58,7 @@ python main.py --all                      # all 5 example households
 python main.py --no-gemini                # force the template explanation
 python eval_advisor.py                    # evaluation table -> evidence/eval_results.md
 python -m pytest                          # 44 automated tests
-streamlit run app.py                      # original Streamlit UI (scheduler only, see Limitations)
+streamlit run app.py                      # Streamlit UI: build a plan, then see the advisor review
 ```
 
 Scenarios (in [`scenarios.py`](scenarios.py)): `jordan_demo`, `busy_morning`, `all_good`, `unknown_species`, `dog_without_walk`.
@@ -186,7 +186,7 @@ tests\test_retriever.py ..........                                       [100%]
 - **Deterministic checks, LLM only for wording:** whether a finding exists is decided by code that can be tested; Gemini only explains findings. This keeps the results reproducible and the evaluation API-free, at the cost of less flexible reasoning.
 - **Advisor is read-only:** it suggests, the owner decides. Automatically rescheduling a pill based on a keyword match would be risky.
 - **Template fallback:** the app must work without a key, offline, or when Gemini is down.
-- **Cut for time:** showing the advisor in the Streamlit UI. The advisor runs in the CLI only.
+- **Same advisor in both front ends:** `main.py` and `app.py` call the same `PlanAdvisor` and `explain()`, so the CLI, the UI, the tests and the evaluation all exercise identical logic. In the UI, the Gemini checkbox is only enabled when a key is set.
 
 ## 💭 Reflection
 
@@ -203,7 +203,6 @@ tests\test_retriever.py ..........                                       [100%]
 - The Gemini output check only confirms that a source file is cited. It does not verify that every sentence is faithful to the guideline, and in real runs Gemini hedged, dropped details, or repeated itself.
 - The evaluation is small (5 scenarios), and the same person wrote the scenarios and the expected answers.
 - `medication.md` has no source URL; its findings are labeled unsourced and scored lower.
-- The Streamlit UI shows the original scheduler only; the advisor runs in the CLI.
 - This is not veterinary advice. Guidelines are general; a vet's instructions always win.
 
 ---

@@ -1,10 +1,25 @@
+import os
 from datetime import time
 
 import streamlit as st
+from dotenv import load_dotenv
 
+from advisor import PlanAdvisor
+from explain import explain
+from main import setup_logging
 from pawpal_system import FREQUENCIES, PRIORITY_LEVELS, Owner, Pet, Scheduler, Task
+from retriever import Retriever
 
-CATEGORIES = ["walk", "feeding", "meds", "enrichment", "grooming", "general"]
+CATEGORIES = ["walk", "feeding", "meds", "litter", "enrichment", "grooming", "general"]
+
+load_dotenv()
+
+
+@st.cache_resource
+def get_advisor() -> PlanAdvisor:
+    """Load the knowledge base once per server, not on every Streamlit rerun."""
+    setup_logging()
+    return PlanAdvisor(Retriever("knowledge"))
 
 st.set_page_config(page_title="PawPal+", page_icon="🐾", layout="centered")
 
@@ -155,6 +170,13 @@ st.divider()
 
 st.subheader("Today's Schedule")
 day_start = st.time_input("Day starts at", value=time(8, 0), step=900)
+has_key = bool(os.getenv("GEMINI_API_KEY"))
+use_gemini = st.checkbox(
+    "Use Gemini for the advisor explanation",
+    value=has_key,
+    disabled=not has_key,
+    help="Needs GEMINI_API_KEY in .env. Without it, a fixed template explanation is used.",
+)
 if st.button("Generate schedule", type="primary"):
     scheduler.day_start = day_start.strftime("%H:%M")
     plan = scheduler.generate_plan()
@@ -187,3 +209,28 @@ if st.button("Generate schedule", type="primary"):
         )
     with st.expander("Plan explanation"):
         st.text(scheduler.explain_plan(plan))
+
+    # Care Guidelines Advisor: retrieve guidelines, check the plan, explain the gaps.
+    st.subheader("🩺 Advisor review")
+    st.caption("Suggestions based on retrieved care guidelines. The plan is not changed; you decide.")
+    findings = get_advisor().review(scheduler, plan)
+    if not findings:
+        st.success("The plan meets every care guideline found for your pets.")
+    for f in findings:
+        if f.level == "info":
+            st.info(f.message)
+            continue
+        show = st.warning if f.confidence_label in ("high", "moderate") else st.info
+        show(f"{f.message}  \nConfidence: **{f.confidence_label}** ({f.confidence:.2f}) · Source: `{f.citation()}`")
+        with st.expander(f"Guideline behind this: {f.citation()}"):
+            st.write(f.guideline_text)
+            if f.source_url:
+                st.markdown(f"Source: {f.source_url}")
+            else:
+                st.caption("This guideline file has no source URL.")
+
+    if findings:
+        with st.spinner("Writing explanation..."):
+            text, path = explain(findings, use_gemini=use_gemini)
+        st.markdown(f"**Explanation** ({'Gemini, from the retrieved guidelines' if path == 'gemini' else 'template'})")
+        st.markdown(text)

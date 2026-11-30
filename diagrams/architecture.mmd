@@ -1,6 +1,6 @@
 flowchart TD
     %% Input
-    OWNER["Owner input: pets, tasks, minutes available<br/>(main.py CLI or scenarios.py)"] --> SCHED["Scheduler.generate_plan<br/>(pawpal_system.py)"]
+    OWNER["Owner input: pets, tasks, minutes available<br/>(Streamlit app.py, main.py CLI or scenarios.py)"] --> SCHED["Scheduler.generate_plan<br/>(pawpal_system.py)"]
     SCHED --> PLAN["Daily plan + skipped tasks"]
 
     %% Retrieval
@@ -21,7 +21,7 @@ flowchart TD
     GUARD -->|yes| OUT
     GUARD -->|"no, or error / timeout"| TPL
     EXP -->|no| TPL["Template explanation<br/>(deterministic)"]
-    TPL --> OUT["Plan + advisor findings + explanation<br/>printed to the owner"]
+    TPL --> OUT["Plan + advisor findings + explanation<br/>shown to the owner (UI or CLI)"]
 
     %% Human in the loop
     OUT --> HUMAN{"Owner reviews suggestions:<br/>accept or edit tasks"}

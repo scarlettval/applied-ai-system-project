@@ -3,7 +3,7 @@
   "configurations": [
     {
       "name": "pawpal",
-      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeExecutable": "venv/Scripts/python.exe",
       "runtimeArgs": ["-m", "streamlit", "run", "app.py", "--server.headless", "true", "--server.address", "localhost", "--server.port", "8501"],
       "port": 8501
     }
