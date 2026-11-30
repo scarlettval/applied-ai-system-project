@@ -1,6 +1,6 @@
 # 🐾 PawPal+ with a Care Guidelines Advisor
 
-**PawPal+** builds a daily pet-care plan from your pets, their tasks and the time you have. This version adds a **Care Guidelines Advisor**: after the plan is built, it **retrieves pet-care guidelines** (based on ASPCA care pages) from a local knowledge base, **checks the plan against them**, and tells you what is missing, for example *"Rex's walk was skipped because there was not enough time today"*. Every finding has a **confidence score** and **cites its source file**, and the explanation is written (by Gemini, or by a fallback template) **only from the retrieved guideline text**.
+**PawPal+** builds a daily pet-care plan from your pets, their tasks and the time you have. This version adds a **Care Guidelines Advisor**: after the plan is built, it **retrieves pet-care guidelines** (based on ASPCA care pages) from a local knowledge base, **checks the plan against them**, and tells you what is missing, for example _"Rex's walk was skipped because there was not enough time today"_. Every finding has a **confidence score** and **cites its source file**, and the explanation is written (by Gemini, or by a fallback template) **only from the retrieved guideline text**.
 
 Why it matters: a scheduler that only fits tasks into a time budget will quietly drop the dog's walk or the cat's pill on a busy day. The advisor catches that, explains why it matters with a cited source, and leaves the decision to the owner.
 
@@ -10,13 +10,13 @@ This project extends **PawPal+** (`ai110-module2show-pawpal-starter`, Module 2).
 
 ## 🤖 What's new: the AI feature (RAG + reliability layer)
 
-| Part | File | What it does |
-|---|---|---|
-| Knowledge base | [`knowledge/*.md`](knowledge/) | Guideline sections with machine-readable fields (`species`, `category`, `required`, `severity`, optional `min_minutes_per_day`) and plain-text guidance paraphrased from ASPCA pages. |
-| Retriever | [`retriever.py`](retriever.py) | Loads and parses the guidelines, then scores them against a query like `"dog walk"` with keyword matching weighted by word rarity (IDF). Returns a strength from 0 to 1. Adapted from my Module 3 DocuBot retriever. |
-| Advisor | [`advisor.py`](advisor.py) | For each pet, retrieves the rules for its species and task categories and reports gaps: **missing**, **skipped for lack of time**, or **under the minimum**. Read-only: it never changes the plan. |
-| Explainer | [`explain.py`](explain.py) | Gemini writes the explanation from the retrieved guideline text only, citing source files. Falls back to a deterministic template with no key, on any error, or when the answer cites no source. |
-| Evaluation | [`eval_advisor.py`](eval_advisor.py) | Runs 5 fixed scenarios and checks accuracy, the read-only guardrail, citations and run-to-run consistency. |
+| Part           | File                                 | What it does                                                                                                                                                                                                         |
+| -------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Knowledge base | [`knowledge/*.md`](knowledge/)       | Guideline sections with machine-readable fields (`species`, `category`, `required`, `severity`, optional `min_minutes_per_day`) and plain-text guidance paraphrased from ASPCA pages.                                |
+| Retriever      | [`retriever.py`](retriever.py)       | Loads and parses the guidelines, then scores them against a query like `"dog walk"` with keyword matching weighted by word rarity (IDF). Returns a strength from 0 to 1. Adapted from my Module 3 DocuBot retriever. |
+| Advisor        | [`advisor.py`](advisor.py)           | For each pet, retrieves the rules for its species and task categories and reports gaps: **missing**, **skipped for lack of time**, or **under the minimum**. Read-only: it never changes the plan.                   |
+| Explainer      | [`explain.py`](explain.py)           | Gemini writes the explanation from the retrieved guideline text only, citing source files. Falls back to a deterministic template with no key, on any error, or when the answer cites no source.                     |
+| Evaluation     | [`eval_advisor.py`](eval_advisor.py) | Runs 5 fixed scenarios and checks accuracy, the read-only guardrail, citations and run-to-run consistency.                                                                                                           |
 
 Retrieval changes the system's behavior: without the knowledge base, the advisor has nothing to check against and reports "plan not checked"; with it, the guidelines decide which findings appear, how confident they are, and what the explanation says.
 
@@ -138,16 +138,16 @@ There are no rabbit guidelines, so the advisor says so instead of applying dog o
 
 ## 🛡️ Reliability and guardrails
 
-| Guardrail | Input | Behavior | Result |
-|---|---|---|---|
-| Species filter + "not checked" | Rabbit (no rabbit guidelines) | Info finding, confidence 0.0, no dog/cat rules applied | ✅ Example 3 |
-| Confidence scoring | Meds rule is `species: any` and unsourced | Scored 0.41 (moderate) vs 1.00 for a dog-specific rule; low scores are worded "Possibly worth checking" | ✅ Example 1 |
-| Source citation | Every warning | Shows the knowledge file; unsourced files are labeled `(unsourced)` | ✅ all scenarios |
-| Read-only advisor | Any plan | Plan and every task identical before and after review | ✅ test + eval |
-| Gemini fallback | No key, timeout, API error | Template explanation, reason logged | ✅ tests (mocked) |
-| Gemini output check | Answer that cites no guideline file | Rejected, template used instead | ✅ test (mocked) |
-| Privacy | Gemini prompt | Pets sent as `PET1`, `PET2`; no owner name, pet names or task titles | ✅ test checks "Rex" is not in the prompt |
-| Bad knowledge files | Section without `species`, bad `min_minutes_per_day`, missing `Source:`, missing folder | Logged and skipped (or labeled), never a crash | ✅ retriever tests |
+| Guardrail                      | Input                                                                                   | Behavior                                                                                                | Result                                    |
+| ------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Species filter + "not checked" | Rabbit (no rabbit guidelines)                                                           | Info finding, confidence 0.0, no dog/cat rules applied                                                  | ✅ Example 3                              |
+| Confidence scoring             | Meds rule is `species: any` and unsourced                                               | Scored 0.41 (moderate) vs 1.00 for a dog-specific rule; low scores are worded "Possibly worth checking" | ✅ Example 1                              |
+| Source citation                | Every warning                                                                           | Shows the knowledge file; unsourced files are labeled `(unsourced)`                                     | ✅ all scenarios                          |
+| Read-only advisor              | Any plan                                                                                | Plan and every task identical before and after review                                                   | ✅ test + eval                            |
+| Gemini fallback                | No key, timeout, API error                                                              | Template explanation, reason logged                                                                     | ✅ tests (mocked)                         |
+| Gemini output check            | Answer that cites no guideline file                                                     | Rejected, template used instead                                                                         | ✅ test (mocked)                          |
+| Privacy                        | Gemini prompt                                                                           | Pets sent as `PET1`, `PET2`; no owner name, pet names or task titles                                    | ✅ test checks "Rex" is not in the prompt |
+| Bad knowledge files            | Section without `species`, bad `min_minutes_per_day`, missing `Source:`, missing folder | Logged and skipped (or labeled), never a crash                                                          | ✅ retriever tests                        |
 
 ## 🧪 Testing summary
 
@@ -164,18 +164,19 @@ tests\test_retriever.py ..........                                       [100%]
 
 **Evaluation: 5 of 5 scenarios pass** (`python eval_advisor.py`, full table in [`evidence/eval_results.md`](evidence/eval_results.md)). 5 warnings produced, average confidence 0.88 (min 0.41, max 1.00). Two full runs give identical results.
 
-| Scenario | Expected findings | Got | Accurate | Plan unchanged | Warnings cited |
-|---|---|---|---|---|---|
-| jordan_demo | Luna/feeding/missing, Luna/litter/missing | same | pass | pass | pass |
-| busy_morning | Kiki/meds/skipped, Rex/walk/skipped | same | pass | pass | pass |
-| all_good | (none) | (none) | pass | pass | pass |
-| unknown_species | Clover/-/no_guidelines | same | pass | pass | pass |
-| dog_without_walk | Pip/walk/missing | same | pass | pass | pass |
+| Scenario         | Expected findings                         | Got    | Accurate | Plan unchanged | Warnings cited |
+| ---------------- | ----------------------------------------- | ------ | -------- | -------------- | -------------- |
+| jordan_demo      | Luna/feeding/missing, Luna/litter/missing | same   | pass     | pass           | pass           |
+| busy_morning     | Kiki/meds/skipped, Rex/walk/skipped       | same   | pass     | pass           | pass           |
+| all_good         | (none)                                    | (none) | pass     | pass           | pass           |
+| unknown_species  | Clover/-/no_guidelines                    | same   | pass     | pass           | pass           |
+| dog_without_walk | Pip/walk/missing                          | same   | pass     | pass           | pass           |
 
 **What worked:** the rule checks and confidence scores are deterministic and matched every expected finding. The tests caught a real bug: a rabbit with no meds was reported as "checked" because the general meds rule matched the search; now a pet only counts as checked when a guideline actually applies to it.
 
 **What didn't work as well:**
-- Gemini's wording is less reliable than the rule checks. In real runs it hedged high-confidence findings ("may be worth checking"), left out that a walk was *skipped for time*, and split one guideline into several repeated bullets. That's why the CLI prints the advisor's own findings first and Gemini's text only as the explanation.
+
+- Gemini's wording is less reliable than the rule checks. In real runs it hedged high-confidence findings ("may be worth checking"), left out that a walk was _skipped for time_, and split one guideline into several repeated bullets. That's why the CLI prints the advisor's own findings first and Gemini's text only as the explanation.
 - The ASPCA pages don't give daily minute numbers, so the real knowledge base has no `min_minutes_per_day` rules. The "under the minimum" check works (tested with fixtures) but never fires on real data.
 - 5 scenarios is a small evaluation set, and I wrote both the scenarios and the expected answers.
 
@@ -190,7 +191,11 @@ tests\test_retriever.py ..........                                       [100%]
 
 ## 💭 Reflection
 
-> _TODO (Scarlett): 3–5 sentences on what this project taught you about AI and problem-solving. The graded responsible-AI reflection (AI collaboration, one suggestion accepted and one rejected, limitations) is in [`model_card.md`](model_card.md)._
+This project showed me AI is a great collaborator. It catches nuances and gives great suggestions for architecture design. I had a lot of ideas and proposals on how to increase the original capabilities of PawPal+ and the moment I asked to just simplify it to an MVP that could be built fast and it did an excellent job at removing the bells and whistles. However it suggested not doing something essential, being able to see the outputs from the LLM in the streamlit app. It's suggestion was to just keep it in the terminal. But a user does not see the terminal in the real world, so I accepted its proposition for the purpose of having an MVP. But once the app was built without the output on the web I asked to integrate it.
+
+In addition, the AI suggested to use legitimate sources for the knowledge for the RAG. I completely agreed and it was implemented. But a limitation was that the link to the source used for the cat_care.md and dog_care.md was not accesible to Claude. This made Claude guess the ideal number of meals, exercise, and grooming. So I provided it the content of the links. It did provide a source for medication.md but the webpage was taken down, so I read what it guessed for medication and agreed with it since it stated to check with the pet's vetenarian.
+
+The full responsible-AI reflection (AI collaboration, a suggestion I accepted and one I revised, limitations, misuse and what surprised me) is in [`model_card.md`](model_card.md).
 
 ## ⚠️ Limitations
 
