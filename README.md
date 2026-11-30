@@ -84,9 +84,19 @@ Advisor review (care guidelines)
            confidence 1.00 (high) [source: dog_care.md]
   WARNING  Kiki's meds task (Thyroid pill) was skipped because there was not enough time today.
            confidence 0.41 (moderate) [source: medication.md (unsourced)]
+
+Advisor explanation (gemini)
+------------------------------------------------------------
+Here is a review of today's pet-care plan based on your guidelines:
+
+* Rex skipped a walk task due to lack of time; dogs need exercise to stay healthy, burn calories, keep minds busy, and prevent boredom that can lead to destructive behavior [dog_care.md].
+* Kiki skipped a medication task, and it may be worth checking this since a missed dose can make the treatment less effective [medication.md].
+* Medication should be given exactly as your veterinarian prescribed, at the times and doses on the label [medication.md].
+* Do not skip doses or stop early without asking your vet [medication.md].
+* These are only suggestions for your consideration.
 ```
 
-The dog-specific guideline scores 1.00. The meds guideline scores 0.41 because it is a general `species: any` rule and its file has no source.
+The dog-specific guideline scores 1.00. The meds guideline scores 0.41 because it is a general `species: any` rule and its file has no source. Gemini's explanation uses only the retrieved guideline text and cites a source for each point, but it also shows a weakness: it splits the one medication guideline into three bullets (see the [model card](model_card.md)).
 
 ### Example 2: a dog with no walk task at all (Gemini explanation)
 
