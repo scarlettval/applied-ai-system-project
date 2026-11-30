@@ -57,7 +57,7 @@ python main.py --scenario busy_morning    # one example household
 python main.py --all                      # all 5 example households
 python main.py --no-gemini                # force the template explanation
 python eval_advisor.py                    # evaluation table -> evidence/eval_results.md
-python -m pytest                          # 44 automated tests
+python -m pytest                          # 46 automated tests
 streamlit run app.py                      # Streamlit UI: build a plan, then see the advisor review
 ```
 
@@ -151,15 +151,15 @@ There are no rabbit guidelines, so the advisor says so instead of applying dog o
 
 ## 🧪 Testing summary
 
-**Automated tests: 44 of 44 pass** (`python -m pytest`): 18 original scheduler tests, 10 retriever, 10 advisor, 6 explainer (Gemini mocked, no network). Retriever and advisor tests use a small fixture knowledge base in `tests/fixtures/`, so editing the real guidelines doesn't break them.
+**Automated tests: 46 of 46 pass** (`python -m pytest`): 20 scheduler tests (18 original + 2 for deleting a single task), 10 retriever, 10 advisor, 6 explainer (Gemini mocked, no network). Retriever and advisor tests use a small fixture knowledge base in `tests/fixtures/`, so editing the real guidelines doesn't break them.
 
 ```
-tests\test_advisor.py ..........                                         [ 22%]
-tests\test_explain.py ......                                             [ 36%]
-tests\test_pawpal.py ..................                                  [ 77%]
+tests\test_advisor.py ..........                                         [ 21%]
+tests\test_explain.py ......                                             [ 34%]
+tests\test_pawpal.py ....................                                [ 78%]
 tests\test_retriever.py ..........                                       [100%]
 
-============================= 44 passed in 0.17s ==============================
+============================= 46 passed in 0.17s ==============================
 ```
 
 **Evaluation: 5 of 5 scenarios pass** (`python eval_advisor.py`, full table in [`evidence/eval_results.md`](evidence/eval_results.md)). 5 warnings produced, average confidence 0.88 (min 0.41, max 1.00). Two full runs give identical results.
@@ -243,6 +243,7 @@ The page has four sections, top to bottom:
   - a yellow **conflict warning** appears if two tasks ask for the same time;
   - **"Your tasks"** shows a table sorted by time, with filters for which pet and to do / done / all;
   - **"Mark a task done"** completes a task; for a repeating task, a green message says when the next one is due.
+  - **"Edit or delete a task"** lets you change a task's title, duration, priority, type, repeat and preferred time, or delete it. Delete removes only that task, so a recurring task's next copy is kept.
 - **Today's Schedule:** pick when your day starts and click **Generate schedule**. You get a green summary ("Scheduled 3 task(s) using 45 of 120 minutes"), the plan as a table with a "why" column, a warning listing any tasks that didn't fit, and a text explanation you can expand.
 
 #### Example workflow

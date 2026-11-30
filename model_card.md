@@ -15,7 +15,7 @@
 
 ## Evaluation results
 
-- 44 of 44 automated tests pass (18 original + 26 new; Gemini mocked).
+- 46 of 46 automated tests pass (18 original + 28 new; Gemini mocked).
 - `eval_advisor.py`: 5 of 5 scenarios pass; 5 warnings, average confidence 0.88 (min 0.41, max 1.00); two runs identical.
 
 ## Limitations and biases

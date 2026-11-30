@@ -91,6 +91,11 @@ class Pet:
         """Remove a task by its title."""
         self.tasks = [task for task in self.tasks if task.title != title]
 
+    def delete_task(self, task: Task) -> None:
+        """Remove exactly this task object, leaving other tasks with the same title (e.g. tomorrow's copy)."""
+        # Compare by identity: dataclass == would treat two identical tasks as the same task.
+        self.tasks = [t for t in self.tasks if t is not task]
+
     def get_pending_tasks(self) -> list[Task]:
         """Return tasks that are not yet completed."""
         return [task for task in self.tasks if not task.completed]

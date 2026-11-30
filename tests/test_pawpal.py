@@ -217,3 +217,30 @@ def test_pet_with_no_tasks_gives_an_empty_plan():
 
     assert plan == []
     assert "No tasks fit" in scheduler.explain_plan(plan)
+
+
+# --- Deleting one task ---------------------------------------------------
+
+
+def test_delete_task_removes_only_that_task():
+    pet = Pet("Mochi", "dog")
+    today_walk = Task("Morning walk", 30, due_date=TODAY)
+    tomorrow_walk = Task("Morning walk", 30, due_date=TODAY + timedelta(days=1))
+    pet.add_task(today_walk)
+    pet.add_task(tomorrow_walk)
+
+    pet.delete_task(today_walk)
+
+    assert pet.tasks == [tomorrow_walk]
+    assert pet.tasks[0] is tomorrow_walk
+
+
+def test_delete_task_keeps_identical_twin():
+    pet = Pet("Mochi", "dog")
+    first, second = Task("Treat", 5), Task("Treat", 5)  # equal by value, different tasks
+    pet.add_task(first)
+    pet.add_task(second)
+
+    pet.delete_task(second)
+
+    assert len(pet.tasks) == 1 and pet.tasks[0] is first

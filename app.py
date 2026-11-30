@@ -163,6 +163,66 @@ else:
                     else:
                         st.session_state.flash = f"Marked {finished.title} done."
                     st.rerun()  # redraw the table and dropdown with the updated tasks
+        with st.expander("✏️ Edit or delete a task"):
+            all_tasks = scheduler.sort_by_time(owner.get_all_tasks())
+            # Positions, not Task objects, for the same reason as "Mark a task done" above.
+            pick = st.selectbox(
+                "Task",
+                range(len(all_tasks)),
+                format_func=lambda i: (
+                    f"{all_tasks[i].title} ({all_tasks[i].pet_name}, due {all_tasks[i].due_date.isoformat()}"
+                    f"{', done' if all_tasks[i].completed else ''})"
+                ),
+                key="edit_pick",
+            )
+            task = all_tasks[pick]
+            # Widget keys include the task's id so the form refills when a different task is picked.
+            k = f"edit_{id(task)}"
+            with st.form(k):
+                col1, col2 = st.columns(2)
+                with col1:
+                    new_title = st.text_input("Task title", value=task.title, key=f"{k}_title")
+                    new_duration = st.number_input(
+                        "Duration (minutes)", min_value=1, max_value=240,
+                        value=min(task.duration_minutes, 240), key=f"{k}_duration",
+                    )
+                    new_frequency = st.selectbox(
+                        "Repeats", FREQUENCIES, index=FREQUENCIES.index(task.frequency), key=f"{k}_freq"
+                    )
+                with col2:
+                    new_priority = st.selectbox(
+                        "Priority", PRIORITY_LEVELS, index=PRIORITY_LEVELS.index(task.priority), key=f"{k}_prio"
+                    )
+                    categories = CATEGORIES if task.category in CATEGORIES else CATEGORIES + [task.category]
+                    new_category = st.selectbox(
+                        "Type", categories, index=categories.index(task.category), key=f"{k}_cat"
+                    )
+                    new_time = st.time_input(
+                        "Preferred time (empty = any time)",
+                        value=time.fromisoformat(task.preferred_time) if task.preferred_time else None,
+                        step=300, key=f"{k}_time",
+                    )
+                save_col, delete_col = st.columns(2)
+                save = save_col.form_submit_button("Save changes", type="primary")
+                delete = delete_col.form_submit_button("Delete task")
+
+            if save:
+                if not new_title.strip():
+                    st.error("The task title can't be empty.")
+                else:
+                    task.title = new_title.strip()
+                    task.duration_minutes = int(new_duration)
+                    task.priority = new_priority
+                    task.category = new_category
+                    task.frequency = new_frequency
+                    task.preferred_time = new_time.strftime("%H:%M") if new_time else None
+                    st.session_state.flash = f"Saved changes to {task.title}."
+                    st.rerun()
+            if delete:
+                owner.get_pet(task.pet_name).delete_task(task)
+                st.session_state.flash = f"Deleted {task.title} ({task.pet_name})."
+                st.rerun()
+
         if "flash" in st.session_state:
             st.success(st.session_state.pop("flash"))
 

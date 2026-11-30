@@ -34,7 +34,7 @@ flowchart TD
     EXP -.logs explanation path and errors.-> LOG
 
     %% Testing and evaluation
-    TESTS["pytest: 44 tests<br/>(scheduler, retriever, advisor, explainer with mocked Gemini)"] -.checks.-> SCHED
+    TESTS["pytest: 46 tests<br/>(scheduler, retriever, advisor, explainer with mocked Gemini)"] -.checks.-> SCHED
     TESTS -.checks.-> RET
     TESTS -.checks.-> ADV
     TESTS -.checks.-> GEM
