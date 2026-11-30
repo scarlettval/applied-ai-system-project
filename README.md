@@ -44,6 +44,29 @@ streamlit run app.py
 python main.py
 ```
 
+## 🩺 Care Guidelines Advisor: Sample Interactions
+
+### Example 1: a busy morning (walk and meds skipped for time)
+
+```
+$ python main.py --scenario busy_morning
+
+Daily plan for Sam (20 of 20 min used):
+  08:00 - Dinner for Kiki (5 min) - high priority
+  08:05 - Scoop litter for Kiki (5 min) - high priority
+  08:10 - Breakfast for Rex (10 min) - high priority
+Skipped (not enough time): Walk (Rex), Thyroid pill (Kiki)
+
+Advisor review (care guidelines)
+------------------------------------------------------------
+  WARNING  Rex's walk task (Walk) was skipped because there was not enough time today.
+           confidence 1.00 (high) [source: dog_care.md]
+  WARNING  Kiki's meds task (Thyroid pill) was skipped because there was not enough time today.
+           confidence 0.41 (moderate) [source: medication.md (unsourced)]
+```
+
+The dog-specific guideline scores 1.00. The meds guideline scores 0.41 because it is a general `species: any` rule and its file has no source.
+
 ## 🖥️ Sample Output
 
 Output from running `python main.py` (one owner with 90 minutes, two pets, six tasks):
